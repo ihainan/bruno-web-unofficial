@@ -78,9 +78,11 @@ A test failure is fixed in Bruno Web, not by weakening the test. Add to `known-f
 documented difference between a browser and Electron, with the reason on the same line.
 
 WebKit needs system libraries that `npx playwright install --with-deps webkit` installs with root. Without root,
-`apt-get download` the packages Playwright reports missing, unpack them with `dpkg-deb -x`, and copy the `.so` files
-into `<playwright cache>/webkit-<rev>/minibrowser-wpe/sys/lib` (its launcher resets `LD_LIBRARY_PATH`, so setting it
-does not help). A Playwright upgrade brings a new `webkit-<rev>` that needs the same.
+`scripts/webkit-libs.sh` does it: it `apt-get download`s the packages of every library WebKit cannot resolve (and of
+what those need), unpacks them with `dpkg-deb -x`, and copies the `.so` files into
+`<playwright cache>/webkit-<rev>/minibrowser-wpe/sys/lib` (its launcher resets `LD_LIBRARY_PATH`, so setting it
+does not help). A Playwright upgrade or a cleared cache brings a fresh `webkit-<rev>` that needs the same; the gate's
+`deps` step runs the script after every install, and it does nothing when nothing is missing.
 
 ## Where things are
 

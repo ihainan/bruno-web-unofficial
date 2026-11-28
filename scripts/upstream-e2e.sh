@@ -18,6 +18,16 @@ ln -s "$UPSTREAM/packages" "$RUN/packages"
 ln -s "$UPSTREAM/node_modules" "$RUN/node_modules"
 [ -f "$UPSTREAM/tsconfig.json" ] && cp "$UPSTREAM/tsconfig.json" "$RUN/"
 
+# The URL import specs download upstream's own fixtures from its main branch, where
+# they move or disappear (by late November 2026 neither v4.4.0 fixture was on main).
+# Fetch them from the commit under test instead: the same files as in the checkout,
+# and a result that does not change with what lands on upstream's main.
+MAIN_RAW='raw.githubusercontent.com/usebruno/bruno/refs/heads/main/'
+COMMIT=$(git -C "$UPSTREAM" rev-parse HEAD)
+{ grep -rlF "$MAIN_RAW" "$RUN/tests" || true; } | while read -r spec; do
+  sed -i "s#${MAIN_RAW}#raw.githubusercontent.com/usebruno/bruno/${COMMIT}/#g" "$spec"
+done
+
 # Some specs restore committed fixtures with `git checkout`.
 git -C "$RUN" init -q && git -C "$RUN" add tests >/dev/null && git -C "$RUN" -c user.name=e2e -c user.email=e2e@localhost commit -qm fixtures
 

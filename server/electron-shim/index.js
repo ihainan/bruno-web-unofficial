@@ -648,8 +648,24 @@ const electron = tracked('electron', {
   contextBridge: undefined
 });
 
+// Electron's main process does not exit on an uncaught exception: unless the app
+// has a handler of its own, it shows "A JavaScript error occurred in the main
+// process" and keeps running (lib/browser/init.ts). Bruno has none, so a throw
+// in an event listener (a gRPC stream's error handler reading an error without
+// metadata, say) leaves the desktop app running, and must not stop the server
+// for every user here. Installed once the server listens, so a failure to start
+// still exits.
+const keepRunningOnUncaughtException = () => {
+  process.on('uncaughtException', (error) => {
+    if (process.listenerCount('uncaughtException') > 1) return;
+    const stack = error && error.stack ? error.stack : `${error && error.name}: ${error && error.message}`;
+    dialog.showErrorBox('A JavaScript error occurred in the main process', `Uncaught Exception:\n${stack}`);
+  });
+};
+
 module.exports = electron;
 module.exports.__bruno_web__ = {
+  keepRunningOnUncaughtException,
   setHub,
   getHub: () => hub,
   mainWindow,
