@@ -15,3 +15,25 @@ tests/import/wsdl/import-wsdl.spec.ts › Import WSDL Collection › Import a mu
 
 # Needs local port 18888, which is taken on the maintainer's machine.
 tests/proxy/pac/pac-proxy.spec.ts › PAC Proxy › routes requests per PAC directive (PROXY and DIRECT) via HTTP URL  # environment, not Bruno Web
+
+# A browser file picker does not reveal where the file lives, so a spec picked for
+# "Check for Spec Updates" / OpenAPI sync is uploaded and the collection stores the
+# uploaded copy's path, not the original's. Each fails at the step that reads the stored
+# path (earlier steps pass); a spec picked in the Workspace tab, a server path, is
+# stored as on the desktop (those tests pass).
+tests/import/openapi/check-for-spec-updates.spec.ts › Import OpenAPI with Check for Spec Updates › Syncs the imported collection with its own spec file  # sourceUrl is the uploaded copy
+tests/import/openapi/collection-auth-placement.spec.ts › Import OpenAPI with authentication set at collection level › puts the security scheme on the collection and lets matching requests inherit it  # sourceUrl is the uploaded copy
+tests/import/openapi/request-naming.spec.ts › Import OpenAPI with Naming requests › names requests from the chosen field and saves the choice for sync  # sourceUrl is the uploaded copy
+tests/import/bulk-import/check-for-spec-updates.spec.ts › Bulk Import check for spec updates › Syncs each OpenAPI 3.x spec with its own file and imports Swagger 2.0 without sync  # sourceUrl is the uploaded copy
+tests/import/bulk-import/check-for-spec-updates.spec.ts › Bulk Import check for spec updates › Syncs each OpenAPI 3.x spec with its own file in BRU format  # sourceUrl is the uploaded copy
+tests/openapi-sync/workspace-spec-source.spec.ts › OpenAPI sync: connect a collection to a spec in the workspace › says the workspace has no specs and keeps the URL and File tabs usable  # sourceUrl is the uploaded copy
+tests/openapi-sync/workspace-spec-source.spec.ts › OpenAPI sync: connect a collection to a spec in the workspace › picking and browsing are exclusive, and browsing a workspace spec stores the same path as picking it  # sourceUrl is the uploaded copy
+tests/openapi-sync/workspace-spec-source.spec.ts › OpenAPI sync: connect a collection to a spec in the workspace › Connection Settings saves a file browsed from outside the workspace  # sourceUrl is the uploaded copy
+
+# Electron's BoringSSL cannot offer X25519MLKEM768 without a key share, so Bruno starts
+# with a classical handshake and retries once with the hybrid group. Bruno Web runs on
+# Node's OpenSSL 3.5+, where Bruno's own probe picks the other strategy: the hybrid
+# group is advertised up front and negotiated in one handshake. The request succeeds;
+# the tests count the rejected handshake (and second proxy tunnel) only BoringSSL makes.
+tests/request/post-quantum-key-exchange/post-quantum-key-exchange.spec.ts › post-quantum key exchange › retries with hybrid and reuses the setting  # OpenSSL needs no retry
+tests/request/post-quantum-key-exchange/post-quantum-key-exchange.spec.ts › post-quantum key exchange › retries through a proxy tunnel  # OpenSSL needs no retry

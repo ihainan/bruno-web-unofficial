@@ -310,6 +310,7 @@ const main = async () => {
 
   await new Promise((resolve) => server.listen(config.port, config.host, resolve));
   console.log(`[bruno-web] listening on http://${config.host}:${config.port} (auth: ${auth.mode}, data: ${config.dataDir})`);
+  shim.keepRunningOnUncaughtException();
 
   let stopping = false;
   const stop = async (signal) => {
