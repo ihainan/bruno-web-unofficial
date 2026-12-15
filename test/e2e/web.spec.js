@@ -334,6 +334,56 @@ test('the app menu\'s window actions do what a browser tab can, or say what to u
   await expect(toasts.filter({ hasText: /close this browser tab|关闭这个浏览器标签页/ })).toHaveCount(1);
 });
 
+test('a menu taller than the room above and below its button still shows every item', async ({ page, server, echo }) => {
+  const srv = await server();
+  for (const name of ['alpha', 'middle']) writeCollection(path.join(srv.workspace, name), name, [{ name: `${name}-get`, url: `${echo.url}/` }]);
+  await openApp(page, srv);
+  await openCollectionViaDialog(page, 'alpha');
+  await openCollectionViaDialog(page, 'middle');
+  const row = collectionRow(page, 'middle');
+  const menu = page.locator('.tippy-box.dropdown:visible');
+  const items = menu.locator('.dropdown-item');
+  const button = page.locator('.collection-name').filter({ hasText: 'middle' }).locator('.collection-actions');
+
+  // Plenty of room below: upstream's own placement, under the button.
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await row.click({ button: 'right' });
+  await expect(menu).toBeVisible();
+  const at = async () => ({ menu: await menu.boundingBox(), button: await button.boundingBox() });
+  const box = await at();
+  expect(box.menu.y).toBeGreaterThanOrEqual(box.button.y + box.button.height - 1);
+  // The least height that shows it without scrolling: upstream caps menus at 90vh.
+  const height = Math.ceil(box.menu.height / 0.9) + 2;
+
+  // The menu now fits the window, but neither above nor below its row. It also
+  // has to move while it is open, when the window shrinks around it.
+  await page.setViewportSize({ width: 1280, height });
+  await expect(async () => {
+    const { menu: m, button: b } = await at();
+    expect(m.y).toBeGreaterThanOrEqual(0);
+    expect(m.y + m.height).toBeLessThanOrEqual(height);
+    // Beside the button, so a second click on it does not land on an item.
+    expect(m.x >= b.x + b.width || m.x + m.width <= b.x).toBe(true);
+  }).toPass({ timeout: 5000 });
+  await expect(items.last()).toBeInViewport({ ratio: 1 });
+
+  // The same when it is opened at that size, and its last item can be used.
+  await page.keyboard.press('Escape');
+  await expect(menu).toHaveCount(0);
+  await row.click({ button: 'right' });
+  await expect(items.last()).toBeInViewport({ ratio: 1 });
+
+  // Too small for the menu at all: it stays inside the window and scrolls.
+  await page.setViewportSize({ width: 1280, height: 260 });
+  await expect(async () => {
+    const { menu: m } = await at();
+    expect(m.y).toBeGreaterThanOrEqual(0);
+    expect(m.y + m.height).toBeLessThanOrEqual(260);
+  }).toPass({ timeout: 5000 });
+  await items.last().scrollIntoViewIfNeeded();
+  await expect(items.last()).toBeInViewport({ ratio: 1 });
+});
+
 test.describe('on a phone', () => {
   test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
 

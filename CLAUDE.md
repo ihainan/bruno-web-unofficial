@@ -89,5 +89,7 @@ does not help). A Playwright upgrade brings a new `webkit-<rev>` that needs the 
 - `server/fs-api.js`, `web/dialogs.js` server-side file dialogs, uploads, downloads.
 - `phone/` phone mode (see above); `patches/` its hook into upstream.
 - `web/mobile.css`, `web/mobile.js` upstream's full interface on touch screens; they select on upstream class names.
+- `web/menus.js` keeps menus inside the window when they fit neither above nor below their button (usebruno/bruno#8117);
+  remove it once upstream fixes that.
 - `test/upstream-e2e/` the adapter that runs upstream's Playwright suite against Bruno Web.
 - `scripts/auto-update/` the weekly upstream upgrade job.

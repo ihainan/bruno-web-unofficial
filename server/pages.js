@@ -56,6 +56,7 @@ const buildIndexHtml = (upstreamHtml) => {
     '<script src="/bruno-web/static/dialogs.js"></script>',
     '<script src="/bruno-web/static/webview.js"></script>',
     '<script src="/bruno-web/static/bridge.js"></script>',
+    '<script src="/bruno-web/static/menus.js" defer></script>',
     '<script src="/bruno-web/static/mobile.js" defer></script>'
   ].join('');
   if (!/<head>/i.test(upstreamHtml)) throw new Error('Unexpected renderer index.html: no <head>');
