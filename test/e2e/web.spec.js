@@ -962,8 +962,21 @@ test.describe('on a phone', () => {
     await webDialog(page).getByRole('button', { name: /select this folder/i }).tap();
     await collectionRow(page, 'phone').tap();
 
-    // The request's "…" menu is there without hovering, and its dialog fits a 390 px screen.
+    // Tree rows are tall enough to tap, with the name level with the icons.
     const row = page.locator('aside .collection-item-name').filter({ hasText: 'echo-get' });
+    await expect(row).toBeVisible();
+    for (const [r, name] of [[page.getByTestId('sidebar-collection-row').filter({ hasText: 'phone' }), '#sidebar-collection-name'], [row, '.item-name']]) {
+      const at = await r.evaluate((el, sel) => {
+        const centre = (box) => box.top + box.height / 2;
+        const text = document.createRange();
+        text.selectNodeContents(el.querySelector(sel));
+        return { height: el.getBoundingClientRect().height, offset: centre(text.getBoundingClientRect()) - centre(el.querySelector('svg').getBoundingClientRect()) };
+      }, name);
+      expect(Math.abs(at.offset)).toBeLessThan(2);
+      expect(at.height).toBeGreaterThanOrEqual(36);
+    }
+
+    // The request's "…" menu is there without hovering, and its dialog fits a 390 px screen.
     await expect(row.locator('.menu-icon')).toBeVisible();
     await row.locator('.menu-icon').tap();
     await page.locator('.tippy-box .dropdown-item').filter({ hasText: /generate code/i }).first().tap();

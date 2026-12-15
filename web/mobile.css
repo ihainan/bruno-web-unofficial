@@ -49,9 +49,13 @@
     display: none !important;
   }
 
-  /* Bigger touch targets in the tree. */
+  /* Bigger touch targets in the tree. A collection's row centres its children
+     at their own height, so the part that takes the tap (its first child) needs
+     the height too. Not the name itself: its text would sit at the top, above
+     the icons. */
   aside[data-testid="sidebar"] .collection-item-name,
-  aside[data-testid="sidebar"] #sidebar-collection-name {
+  aside[data-testid="sidebar"] [data-testid="sidebar-collection-row"],
+  aside[data-testid="sidebar"] [data-testid="sidebar-collection-row"] > :first-child {
     min-height: 36px;
   }
 
