@@ -42,8 +42,8 @@ docker run -d -p 8484:8484 -v bruno-data:/data \
   ghcr.io/ihainan/bruno-web-unofficial:latest
 ```
 
-Images are built from `main` (tag `latest`) for linux/amd64; each also carries `sha-<commit>` and `bruno-<release or
-commit>` tags naming the Bruno inside. To build your own: `docker build -t bruno-web .`
+Images are built from `main` (tag `latest`) for linux/amd64 and linux/arm64; each also carries `sha-<commit>` and
+`bruno-<release or commit>` tags naming the Bruno inside. To build your own: `docker build -t bruno-web .`
 
 The container runs as uid 1000 and keeps everything in `/data`: `userData/` (preferences, cookies, OAuth2 tokens),
 `workspace/` (collections), `uploads/` (files picked in the browser), `sessions.json` (logins).

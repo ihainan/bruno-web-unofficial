@@ -3,8 +3,10 @@ name: CI
 # test:  unit tests, upstream selector check, selfcheck and Bruno Web's own e2e
 #        suite against the pinned upstream. (Upstream's whole e2e suite needs
 #        more memory than a hosted runner has; scripts/upstream-gate.sh runs it.)
-# image: build the container, smoke-test it, and publish it to GHCR from main
-#        and version tags (only while the repository is public: private GHCR
+# image: build and smoke-test the container for amd64 and arm64, each on a
+#        runner of its own kind.
+# publish: once both passed, publish them to GHCR as one image, from main and
+#        version tags (only while the repository is public: private GHCR
 #        storage is not free).
 
 on:
@@ -57,11 +59,21 @@ jobs:
           retention-days: 14
 
   image:
-    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: amd64, runner: ubuntu-24.04 }
+          - { arch: arm64, runner: ubuntu-24.04-arm }
+    name: image (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     permissions:
       contents: read
       packages: write
+    outputs:
+      tags: ${{ steps.meta.outputs.tags }}
+      description: ${{ steps.meta.outputs.description }}
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3
@@ -74,25 +86,26 @@ jobs:
           # Name the Bruno release inside when the pin is a release tag.
           bruno=$(gh api 'repos/usebruno/bruno/tags?per_page=100' --jq ".[] | select(.commit.sha == \"$commit\") | .name" | head -1)
           image=ghcr.io/${GITHUB_REPOSITORY,,}
-          tags="$image:sha-${GITHUB_SHA::7},$image:bruno-${bruno:-${commit::10}}"
-          if [ "$GITHUB_REF" = refs/heads/main ]; then tags="$tags,$image:latest"; fi
-          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then tags="$tags,$image:${GITHUB_REF#refs/tags/v}"; fi
+          tags="$image:sha-${GITHUB_SHA::7} $image:bruno-${bruno:-${commit::10}}"
+          if [ "$GITHUB_REF" = refs/heads/main ]; then tags="$tags $image:latest"; fi
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then tags="$tags $image:${GITHUB_REF#refs/tags/v}"; fi
+          echo "image=$image" >> "$GITHUB_OUTPUT"
           echo "tags=$tags" >> "$GITHUB_OUTPUT"
           echo "upstream=$commit" >> "$GITHUB_OUTPUT"
-          echo "bruno=${bruno:-main@${commit::10}}" >> "$GITHUB_OUTPUT"
+          echo "description=Unofficial: the Bruno API client in a browser (Bruno ${bruno:-main@${commit::10}})" >> "$GITHUB_OUTPUT"
       - name: Build
         uses: docker/build-push-action@v6
         with:
           context: .
           load: true
           tags: bruno-web:ci
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-from: type=gha,scope=${{ matrix.arch }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.arch }}
           labels: |
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.sha }}
             org.opencontainers.image.licenses=MIT
-            org.opencontainers.image.description=Unofficial: the Bruno API client in a browser (Bruno ${{ steps.meta.outputs.bruno }})
+            org.opencontainers.image.description=${{ steps.meta.outputs.description }}
             io.github.bruno-web.upstream-commit=${{ steps.meta.outputs.upstream }}
       - name: Smoke test
         run: scripts/smoke-container.sh bruno-web:ci
@@ -103,17 +116,66 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ github.token }}
-      - name: Publish
+      # Pushed without a tag: nobody gets it until the publish job names it.
+      - name: Push by digest
+        id: push
         if: github.event_name == 'push' && !github.event.repository.private
         uses: docker/build-push-action@v6
         with:
           context: .
-          push: true
-          tags: ${{ steps.meta.outputs.tags }}
-          cache-from: type=gha
+          outputs: type=image,name=${{ steps.meta.outputs.image }},push-by-digest=true,name-canonical=true,push=true
+          cache-from: type=gha,scope=${{ matrix.arch }}
           labels: |
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.sha }}
             org.opencontainers.image.licenses=MIT
-            org.opencontainers.image.description=Unofficial: the Bruno API client in a browser (Bruno ${{ steps.meta.outputs.bruno }})
+            org.opencontainers.image.description=${{ steps.meta.outputs.description }}
             io.github.bruno-web.upstream-commit=${{ steps.meta.outputs.upstream }}
+      - name: Keep the digest for the publish job
+        if: steps.push.outputs.digest
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: mkdir digest && echo "$DIGEST" > "digest/${{ matrix.arch }}"
+      - uses: actions/upload-artifact@v4
+        if: steps.push.outputs.digest
+        with:
+          name: digest-${{ matrix.arch }}
+          path: digest
+          retention-days: 1
+
+  publish:
+    needs: image
+    if: github.event_name == 'push' && !github.event.repository.private
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      packages: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: digest-*
+          path: digests
+          merge-multiple: true
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Publish both architectures under one set of tags
+        env:
+          TAGS: ${{ needs.image.outputs.tags }}
+          DESCRIPTION: ${{ needs.image.outputs.description }}
+        run: |
+          image=ghcr.io/${GITHUB_REPOSITORY,,}
+          args=()
+          for tag in $TAGS; do args+=(-t "$tag"); done
+          for arch in amd64 arm64; do args+=("$image@$(cat "digests/$arch")"); done
+          docker buildx imagetools create \
+            --annotation "index:org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --annotation "index:org.opencontainers.image.revision=$GITHUB_SHA" \
+            --annotation "index:org.opencontainers.image.licenses=MIT" \
+            --annotation "index:org.opencontainers.image.description=$DESCRIPTION" \
+            "${args[@]}"
+          docker buildx imagetools inspect "$image:sha-${GITHUB_SHA::7}" | tee inspect.txt
+          grep -q 'linux/amd64' inspect.txt && grep -q 'linux/arm64' inspect.txt
